@@ -22,32 +22,38 @@ Establish closure policy conventions and configure Beads custom status `awaiting
 ## Requirements
 
 ### Functional
+
 - F1: `awaiting_review` registered as valid custom status in Beads
 - F2: Closure matrix documented (type × priority → who can close)
 - F3: Agent instructions in AGENTS.md reference closure rules
 - F4: Human daily review workflow documented (`bd list --status=awaiting_review`)
 
 ### Non-Functional
+
 - NF1: Convention must be enforceable by hook in Phase 3 (consistent terminology)
 - NF2: Rules must be scannable — agents read CLAUDE.md at session start
 
 ## Related Code Files
 
 ### Modify
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/CLAUDE.md` — add "Beads Closure Protocol" section
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/AGENTS.md` — add agent closure rules
+
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/CLAUDE.md` — add "Beads Closure Protocol" section
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/AGENTS.md` — add agent closure rules
 
 ### Commands
+
 - `bd config set status.custom "awaiting_review"` — one-time setup
 
 ## Implementation Steps
 
 1. **Run custom status config**
+
    ```bash
    bd config set status.custom "awaiting_review"
    ```
 
 2. **Verify status works**
+
    ```bash
    # Create test issue, set to awaiting_review, confirm it's filterable
    bd create "Test awaiting_review status" --type=task --priority=4
@@ -60,32 +66,38 @@ Establish closure policy conventions and configure Beads custom status `awaiting
 
    Insert after the existing `<!-- END BEADS INTEGRATION -->` comment (or within the Beads section). Content:
 
-   ```markdown
+   ````markdown
    ## Beads Closure Protocol
 
    ### Closure Matrix (enforced by hook in `.claude/hooks/beads-close-guard.cjs`)
 
-   | Type | Agent Closes? | Pattern |
-   |------|--------------|---------|
-   | epic/feature/molecule | NEVER | `bd update --status=awaiting_review` |
-   | bug | NEVER | `bd update --status=awaiting_review` |
-   | task P0-P2 | NO | `bd update --status=awaiting_review` |
-   | task P3-P4 | YES | `bd close` (if CI passes) |
-   | chore | YES | `bd close` directly |
-   | children | Follow type rules | Same matrix applies — children are NOT auto-closeable |
+   | Type                  | Agent Closes?     | Pattern                                               |
+   | --------------------- | ----------------- | ----------------------------------------------------- |
+   | epic/feature/molecule | NEVER             | `bd update --status=awaiting_review`                  |
+   | bug                   | NEVER             | `bd update --status=awaiting_review`                  |
+   | task P0-P2            | NO                | `bd update --status=awaiting_review`                  |
+   | task P3-P4            | YES               | `bd close` (if CI passes)                             |
+   | chore                 | YES               | `bd close` directly                                   |
+   | children              | Follow type rules | Same matrix applies — children are NOT auto-closeable |
 
    ### Agent Rules
+
    - NEVER run `bd close` on epic, feature, bug, or P0-P2 task
    - Use `bd update <id> --status=awaiting_review` instead
    - Children sub-tasks: `bd close` is OK (parent provides the gate)
    - `--force` flag reserved for human override only
 
    ### Human Review Workflow
+
    ```bash
    bd list --status=awaiting_review   # daily: what needs review?
    bd close <id> --reason="Verified"  # after verification
    bd epic close-eligible             # close eligible epics
    ```
+   ````
+
+   ```
+
    ```
 
 4. **Add closure rules to AGENTS.md**
@@ -94,6 +106,7 @@ Establish closure policy conventions and configure Beads custom status `awaiting
 
    ```markdown
    ### Closure Policy
+
    - Check issue type before closing: `bd show <id> --json | jq '.type, .priority'`
    - epic/feature/bug/task-P0-P2: `bd update <id> --status=awaiting_review`
    - task-P3-P4/chore/children: `bd close <id>` OK
@@ -127,11 +140,11 @@ Establish closure policy conventions and configure Beads custom status `awaiting
 
 ## Risk Assessment
 
-| Risk | Likelihood | Impact | Mitigation |
-|------|-----------|--------|------------|
-| `awaiting_review` not excluded from `bd ready` | Low | Medium | Test in step 5; fallback to label-based approach |
-| Agents ignore convention (no hook yet) | High | Low | Phase 3 hook enforces automatically |
-| Custom status breaks existing Beads workflows | Low | Medium | Test thoroughly before proceeding |
+| Risk                                           | Likelihood | Impact | Mitigation                                       |
+| ---------------------------------------------- | ---------- | ------ | ------------------------------------------------ |
+| `awaiting_review` not excluded from `bd ready` | Low        | Medium | Test in step 5; fallback to label-based approach |
+| Agents ignore convention (no hook yet)         | High       | Low    | Phase 3 hook enforces automatically              |
+| Custom status breaks existing Beads workflows  | Low        | Medium | Test thoroughly before proceeding                |
 
 ## Next Steps
 

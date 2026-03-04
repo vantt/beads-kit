@@ -26,6 +26,7 @@ This is the enforcement layer for the convention established in Phase 1.
 ## Requirements
 
 ### Functional
+
 - F1: Intercept `bd close <id>` commands — check type+priority
 - F2: Intercept `bd update <id> --status=closed` — same check
 - F3: Block epic/feature/molecule/bug/task-P0-P2 → stderr with suggestion
@@ -36,6 +37,7 @@ This is the enforcement layer for the convention established in Phase 1.
 - F7: Non-`bd` commands pass through immediately (exit 0)
 
 ### Non-Functional
+
 - NF1: Fail-open — any error in hook → exit 0 (never break agent workflow)
 - NF2: Timeout: `bd show` call max 5s
 - NF3: No external dependencies (pure Node.js + child_process)
@@ -79,20 +81,24 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
 ## Related Code Files
 
 ### Create
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/hooks/beads-close-guard.cjs`
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/settings.json`
+
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/hooks/beads-close-guard.cjs`
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/settings.json`
 
 ### Reference
+
 - Research hook script: [research §Layer 2](./research/research-260302-1743-human-pm-ai-dev-integration.md) (lines ~1210-1310)
 
 ## Implementation Steps
 
 1. **Create `.claude/hooks/` directory**
+
    ```bash
    mkdir -p .claude/hooks
    ```
 
 2. **Create `.claude/settings.json`** with PreToolUse hook config:
+
    ```json
    {
      "hooks": {
@@ -114,6 +120,7 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
 3. **Create `beads-close-guard.cjs`** — main hook logic:
 
    **Module structure:**
+
    ```
    - Read stdin → parse JSON
    - Extract command string from tool_input.command
@@ -127,6 +134,7 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
    ```
 
    **Key regex patterns:**
+
    ```javascript
    // bd close <id1> [id2] [id3] [--reason="..."] [--force]
    const closePattern = /bd\s+close\s+([\w.-]+(?:\s+[\w.-]+)*)/;
@@ -136,23 +144,26 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
    ```
 
    **Issue ID extraction for batch close:**
+
    ```javascript
    // "bd close player-545.1 player-545.2 --reason=done"
    // → extract IDs until we hit a flag (--) or end of string
    function extractIds(command) {
-     const afterClose = command.replace(/^.*bd\s+close\s+/, '');
+     const afterClose = command.replace(/^.*bd\s+close\s+/, "");
      const tokens = afterClose.split(/\s+/);
-     return tokens.filter(t => !t.startsWith('--') && /^[\w.-]+$/.test(t));
+     return tokens.filter((t) => !t.startsWith("--") && /^[\w.-]+$/.test(t));
    }
    ```
 
    **`bd show` call:**
+
    ```javascript
    function fetchIssue(id) {
      try {
        const raw = execSync(`bd show ${id} --json`, {
-         encoding: 'utf8', timeout: 5000,
-         stdio: ['pipe', 'pipe', 'pipe']
+         encoding: "utf8",
+         timeout: 5000,
+         stdio: ["pipe", "pipe", "pipe"],
        });
        return JSON.parse(raw);
      } catch {
@@ -162,6 +173,7 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
    ```
 
    **Block message format:**
+
    ```
    BLOCKED: Cannot directly close {type} issue {id} (P{priority}).
    Policy: {type} issues require human verification before closure.
@@ -177,6 +189,7 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
    - Command is inside quotes/heredoc → regex still matches (stdin is the parsed tool call)
 
 5. **Test the hook manually:**
+
    ```bash
    # Simulate PreToolUse stdin for a bd close call
    echo '{"tool_name":"Bash","tool_input":{"command":"bd close player-545"}}' | \
@@ -222,12 +235,12 @@ Claude Code PreToolUse → stdin: { tool_name, tool_input: { command } }
 
 ## Risk Assessment
 
-| Risk | Likelihood | Impact | Mitigation |
-|------|-----------|--------|------------|
-| Hook latency noticeable for non-bd commands | Low | Low | First check is regex on command string — instant for non-bd |
-| `bd show --json` output format differs from expected | Medium | Medium | Test with real `bd show` output; handle missing fields gracefully |
-| Hook blocks legitimate agent close operations | Low | High | `--force` escape hatch; fail-open design; test matrix thoroughly |
-| settings.json conflicts with future hooks | Low | Medium | Phase 4 adds to same file; merge carefully |
+| Risk                                                 | Likelihood | Impact | Mitigation                                                        |
+| ---------------------------------------------------- | ---------- | ------ | ----------------------------------------------------------------- |
+| Hook latency noticeable for non-bd commands          | Low        | Low    | First check is regex on command string — instant for non-bd       |
+| `bd show --json` output format differs from expected | Medium     | Medium | Test with real `bd show` output; handle missing fields gracefully |
+| Hook blocks legitimate agent close operations        | Low        | High   | `--force` escape hatch; fail-open design; test matrix thoroughly  |
+| settings.json conflicts with future hooks            | Low        | Medium | Phase 4 adds to same file; merge carefully                        |
 
 ## Security Considerations
 

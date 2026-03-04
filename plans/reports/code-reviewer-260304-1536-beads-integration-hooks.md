@@ -8,10 +8,10 @@
 
 ## Scope
 
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/scripts/beads-integration-setup.cjs` (192 lines)
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/scripts/plan-to-beads-bridge.cjs` (253 lines)
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/hooks/beads-close-guard.cjs` (201 lines)
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/hooks/beads-epic-rollup.cjs` (51 lines)
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/scripts/beads-integration-setup.cjs` (192 lines)
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/scripts/plan-to-beads-bridge.cjs` (253 lines)
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/hooks/beads-close-guard.cjs` (201 lines)
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/hooks/beads-epic-rollup.cjs` (51 lines)
 
 **Total LOC:** ~697
 **Language:** Node.js CJS (CommonJS)
@@ -90,6 +90,7 @@ const raw = execSync(`bd show ${id} --json`, { ... });
 ### H3 — `addDependency` in `plan-to-beads-bridge.cjs` Also Has Injection Risk
 
 Line 159:
+
 ```js
 runCmd(`bd dep add ${thisId} ${depId}`);
 ```
@@ -117,9 +118,10 @@ If a plan.md has a blank line between the table header and data rows (e.g., due 
 In `beads-integration-setup.cjs` (line 117-119):
 
 ```js
-const newVal = currentVal && currentVal !== '(none)'
-  ? `${currentVal},awaiting_review`
-  : 'awaiting_review';
+const newVal =
+  currentVal && currentVal !== "(none)"
+    ? `${currentVal},awaiting_review`
+    : "awaiting_review";
 ```
 
 If `--fix` is run twice and `bd config get status.custom` returns a value that includes `awaiting_review` (but the `if (output.includes('awaiting_review'))` check at line 93 somehow doesn't match, e.g., case difference), the status is appended again: `awaiting_review,awaiting_review`. Low probability but worth guarding with a contains-check before appending.
@@ -158,9 +160,11 @@ The file is 253 lines. Per project development rules, files exceeding 200 lines 
 In `beads-close-guard.cjs` (line 72-75):
 
 ```js
-const afterClose = command.replace(/^.*?\bbd\s+close\s+/, '');
+const afterClose = command.replace(/^.*?\bbd\s+close\s+/, "");
 const tokens = afterClose.split(/\s+/);
-return tokens.filter(t => !t.startsWith('-') && VALID_ID_PATTERN.test(t) && t.length > 0);
+return tokens.filter(
+  (t) => !t.startsWith("-") && VALID_ID_PATTERN.test(t) && t.length > 0,
+);
 ```
 
 A command like `bd close player-1 && rm -rf /` would have `&&` and `rm` filtered by `VALID_ID_PATTERN` (neither matches `^[\w.-]+$`), so no injection occurs. But `&&` and subsequent tokens are silently dropped rather than causing the hook to reject the compound command. This is safe but could silently miss IDs in unusual compound commands.

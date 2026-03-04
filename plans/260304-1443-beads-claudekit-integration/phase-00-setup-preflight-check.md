@@ -19,6 +19,7 @@ Create a single CJS script that checks all prerequisites for the Beads↔ClaudeK
 ## Requirements
 
 ### Functional
+
 - F1: Check `bd` CLI available and version ≥ 0.57
 - F2: Check `.beads/` directory exists (bd initialized)
 - F3: Check/create `awaiting_review` custom status via `bd config`
@@ -31,6 +32,7 @@ Create a single CJS script that checks all prerequisites for the Beads↔ClaudeK
 - F10: Exit code: 0 = all pass, 1 = fixable issues, 2 = blocking issues
 
 ### Non-Functional
+
 - NF1: Pure Node.js, no external deps
 - NF2: Completes in <5s
 - NF3: Idempotent — safe to run multiple times
@@ -38,11 +40,13 @@ Create a single CJS script that checks all prerequisites for the Beads↔ClaudeK
 ## Related Code Files
 
 ### Create
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/scripts/beads-integration-setup.cjs`
+
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/scripts/beads-integration-setup.cjs`
 
 ## Implementation Steps
 
 1. **Create `.claude/scripts/` directory** (if not exists)
+
    ```bash
    mkdir -p .claude/scripts
    ```
@@ -72,14 +76,15 @@ Create a single CJS script that checks all prerequisites for the Beads↔ClaudeK
    ```
 
 3. **Implement checks array pattern:**
+
    ```javascript
    const checks = [
-     { name: 'bd CLI', check: checkBdCli, fix: null },          // blocking if missing
-     { name: '.beads/ dir', check: checkBeadsDir, fix: null },   // blocking
-     { name: 'custom status', check: checkCustomStatus, fix: fixCustomStatus },
-     { name: '.claude/hooks/', check: checkHooksDir, fix: fixHooksDir },
-     { name: '.claude/scripts/', check: checkScriptsDir, fix: fixScriptsDir },
-     { name: 'settings.json', check: checkSettingsJson, fix: null }, // info only
+     { name: "bd CLI", check: checkBdCli, fix: null }, // blocking if missing
+     { name: ".beads/ dir", check: checkBeadsDir, fix: null }, // blocking
+     { name: "custom status", check: checkCustomStatus, fix: fixCustomStatus },
+     { name: ".claude/hooks/", check: checkHooksDir, fix: fixHooksDir },
+     { name: ".claude/scripts/", check: checkScriptsDir, fix: fixScriptsDir },
+     { name: "settings.json", check: checkSettingsJson, fix: null }, // info only
    ];
    ```
 
@@ -97,6 +102,7 @@ Create a single CJS script that checks all prerequisites for the Beads↔ClaudeK
    - `fixScriptsDir()`: `fs.mkdirSync('.claude/scripts/', { recursive: true })`
 
 6. **Output format:**
+
    ```
    Beads ↔ ClaudeKit Integration — Preflight Check
    ================================================
@@ -142,11 +148,11 @@ Create a single CJS script that checks all prerequisites for the Beads↔ClaudeK
 
 ## Risk Assessment
 
-| Risk | Likelihood | Impact | Mitigation |
-|------|-----------|--------|------------|
-| bd CLI version format differs | Low | Low | Parse defensively, fallback to "unknown version" |
-| `bd config get` returns unexpected format | Low | Low | Check for substring "awaiting_review" |
-| Script run from wrong directory | Medium | Medium | Check for `.beads/` or `CLAUDE.md` to detect project root |
+| Risk                                      | Likelihood | Impact | Mitigation                                                |
+| ----------------------------------------- | ---------- | ------ | --------------------------------------------------------- |
+| bd CLI version format differs             | Low        | Low    | Parse defensively, fallback to "unknown version"          |
+| `bd config get` returns unexpected format | Low        | Low    | Check for substring "awaiting_review"                     |
+| Script run from wrong directory           | Medium     | Medium | Check for `.beads/` or `CLAUDE.md` to detect project root |
 
 ## Next Steps
 

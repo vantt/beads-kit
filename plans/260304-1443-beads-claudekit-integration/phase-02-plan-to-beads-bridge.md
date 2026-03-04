@@ -23,6 +23,7 @@ Create a CJS script that parses a plan.md phase table and creates corresponding 
 ## Requirements
 
 ### Functional
+
 - F1: Parse plan.md phase table rows into structured data
 - F2: Create Beads sub-task per phase under specified parent epic
 - F3: Mirror dependency relationships via `bd dep add`
@@ -31,6 +32,7 @@ Create a CJS script that parses a plan.md phase table and creates corresponding 
 - F6: Output summary of created issues + deps
 
 ### Non-Functional
+
 - NF1: Fail gracefully if `bd` not available or plan.md malformed
 - NF2: Support dry-run mode (`--dry-run` flag)
 - NF3: Complete in <10s for plans with up to 10 phases
@@ -57,11 +59,13 @@ Input: plan.md path + parent epic ID (CLI args)
 ## Related Code Files
 
 ### Create
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/scripts/plan-to-beads-bridge.cjs`
+
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/scripts/plan-to-beads-bridge.cjs`
 
 ## Implementation Steps
 
 1. **Create `.claude/scripts/` directory**
+
    ```bash
    mkdir -p .claude/scripts
    ```
@@ -116,6 +120,7 @@ Input: plan.md path + parent epic ID (CLI args)
    - Log: "Phase N already tracked as {beadsId}, skipping"
 
 8. **Add summary output**
+
    ```
    Bridge complete:
    Phase 1 → player-545.1 (created) deps: none
@@ -153,12 +158,12 @@ Input: plan.md path + parent epic ID (CLI args)
 
 ## Risk Assessment
 
-| Risk | Likelihood | Impact | Mitigation |
-|------|-----------|--------|------------|
-| Plan.md table format varies across plans | Medium | High | Parser uses flexible regex; document expected format |
-| `bd create --parent` flag syntax differs | Low | Medium | Test with `bd create --help`; adjust flag name |
-| Beads ID format changes (player-545.1 vs beads-xxx) | Low | Medium | Parse ID from `bd create --json` output, don't assume format |
-| Multiple phases depend on same phase | Low | Low | Loop handles multi-dep naturally |
+| Risk                                                | Likelihood | Impact | Mitigation                                                   |
+| --------------------------------------------------- | ---------- | ------ | ------------------------------------------------------------ |
+| Plan.md table format varies across plans            | Medium     | High   | Parser uses flexible regex; document expected format         |
+| `bd create --parent` flag syntax differs            | Low        | Medium | Test with `bd create --help`; adjust flag name               |
+| Beads ID format changes (player-545.1 vs beads-xxx) | Low        | Medium | Parse ID from `bd create --json` output, don't assume format |
+| Multiple phases depend on same phase                | Low        | Low    | Loop handles multi-dep naturally                             |
 
 ## Next Steps
 

@@ -22,12 +22,14 @@ Create a PostToolUse hook that fires after a successful `bd close`. It runs `bd 
 ## Requirements
 
 ### Functional
+
 - F1: Detect successful `bd close` in PostToolUse stdin
 - F2: Run `bd epic close-eligible --dry-run --json`
 - F3: If eligible epics found → stdout hint with IDs
 - F4: If none eligible or command fails → silent (no output)
 
 ### Non-Functional
+
 - NF1: Always exit 0 (never break agent workflow)
 - NF2: Timeout: 5s for `bd epic close-eligible`
 - NF3: No external dependencies
@@ -52,10 +54,12 @@ Claude Code PostToolUse → stdin: { tool_name, tool_input: { command }, stdout,
 ## Related Code Files
 
 ### Create
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/hooks/beads-epic-rollup.cjs`
+
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/hooks/beads-epic-rollup.cjs`
 
 ### Modify
-- `D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player/.claude/settings.json` — add PostToolUse hook entry
+
+- `D:/_1.FWG_PARA/1.Projects/dev/toys/beads_integration/.claude/settings.json` — add PostToolUse hook entry
 
 ## Implementation Steps
 
@@ -71,15 +75,15 @@ Claude Code PostToolUse → stdin: { tool_name, tool_input: { command }, stdout,
     * Outputs suggestion to stdout (agent sees it).
     * Always exits 0.
     */
-   const { execSync } = require('child_process');
+   const { execSync } = require("child_process");
 
-   let input = '';
-   process.stdin.setEncoding('utf8');
-   process.stdin.on('data', chunk => input += chunk);
-   process.stdin.on('end', () => {
+   let input = "";
+   process.stdin.setEncoding("utf8");
+   process.stdin.on("data", (chunk) => (input += chunk));
+   process.stdin.on("end", () => {
      try {
        const data = JSON.parse(input);
-       const command = data?.tool_input?.command || '';
+       const command = data?.tool_input?.command || "";
 
        // Only trigger on bd close (not bd update, etc.)
        if (!/bd\s+close\s+/.test(command)) {
@@ -87,17 +91,17 @@ Claude Code PostToolUse → stdin: { tool_name, tool_input: { command }, stdout,
        }
 
        // Check epic eligibility
-       const result = execSync('bd epic close-eligible --dry-run --json', {
-         encoding: 'utf8',
+       const result = execSync("bd epic close-eligible --dry-run --json", {
+         encoding: "utf8",
          timeout: 5000,
-         stdio: ['pipe', 'pipe', 'pipe']
+         stdio: ["pipe", "pipe", "pipe"],
        });
 
        const eligible = JSON.parse(result);
        if (Array.isArray(eligible) && eligible.length > 0) {
-         const ids = eligible.map(e => e.id || e).join(', ');
+         const ids = eligible.map((e) => e.id || e).join(", ");
          console.log(`[beads-rollup] Epics now close-eligible: ${ids}`);
-         console.log('Suggest human runs: bd epic close-eligible');
+         console.log("Suggest human runs: bd epic close-eligible");
        }
      } catch {
        // Silent fail — never break agent workflow
@@ -109,6 +113,7 @@ Claude Code PostToolUse → stdin: { tool_name, tool_input: { command }, stdout,
 2. **Update `.claude/settings.json`** — add PostToolUse section:
 
    After Phase 3 creates the file with PreToolUse, add:
+
    ```json
    {
      "hooks": {
@@ -139,6 +144,7 @@ Claude Code PostToolUse → stdin: { tool_name, tool_input: { command }, stdout,
    ```
 
 3. **Test manually:**
+
    ```bash
    # Simulate PostToolUse stdin
    echo '{"tool_name":"Bash","tool_input":{"command":"bd close player-545.1"}}' | \
@@ -165,11 +171,11 @@ Claude Code PostToolUse → stdin: { tool_name, tool_input: { command }, stdout,
 
 ## Risk Assessment
 
-| Risk | Likelihood | Impact | Mitigation |
-|------|-----------|--------|------------|
-| `bd epic close-eligible` not available in current bd version | Medium | Low | Hook silently fails — no impact |
-| `--dry-run --json` output format unknown | Medium | Low | Parse defensively; if not array, skip |
-| Hook fires too often (every Bash command) | Low | Low | First regex check is instant; `bd epic` only runs after confirmed `bd close` |
+| Risk                                                         | Likelihood | Impact | Mitigation                                                                   |
+| ------------------------------------------------------------ | ---------- | ------ | ---------------------------------------------------------------------------- |
+| `bd epic close-eligible` not available in current bd version | Medium     | Low    | Hook silently fails — no impact                                              |
+| `--dry-run --json` output format unknown                     | Medium     | Low    | Parse defensively; if not array, skip                                        |
+| Hook fires too often (every Bash command)                    | Low        | Low    | First regex check is instant; `bd epic` only runs after confirmed `bd close` |
 
 ## Next Steps
 
