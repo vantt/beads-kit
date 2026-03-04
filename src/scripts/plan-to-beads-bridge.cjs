@@ -274,6 +274,51 @@ function main() {
       console.log(`  Phase ${phase.number} → ${newId} (${created ? 'created' : 'skipped'}) ${depStr}`);
     }
   }
+
+  // Fourth pass: write-back Beads IDs into plan.md table
+  writeBackIds(content, results);
+}
+
+/**
+ * Writes newly created Beads IDs back into the plan.md phase table.
+ * Replaces the `—` placeholder in the Beads ID column with actual IDs.
+ * Only modifies rows where a new ID was created this run.
+ */
+function writeBackIds(originalContent, results) {
+  const created = results.filter(r => r.created && r.newId);
+  if (created.length === 0 || DRY_RUN) {
+    if (DRY_RUN && created.length > 0) {
+      console.log(`\n  [dry-run] Would write-back ${created.length} Beads IDs to ${planPath}`);
+    }
+    return;
+  }
+
+  // Build a map: phaseNumber → newId for created phases
+  const idMap = {};
+  for (const { phase, newId } of created) {
+    idMap[phase.number] = newId;
+  }
+
+  // Replace in each matching table row: | <num> | <title> | — | ... → | <num> | <title> | <newId> | ...
+  let updated = originalContent;
+  for (const [phaseNum, newId] of Object.entries(idMap)) {
+    // Match: | <phaseNum> | <anything> | — | (the — in Beads ID column, 3rd cell)
+    const rowRe = new RegExp(
+      `(\\|\\s*${phaseNum}\\s*\\|[^|]*\\|)\\s*—\\s*(\\|)`,
+    );
+    updated = updated.replace(rowRe, `$1 ${newId} $2`);
+  }
+
+  if (updated === originalContent) {
+    return; // nothing changed (table format didn't match)
+  }
+
+  try {
+    fs.writeFileSync(planPath, updated, 'utf8');
+    console.log(`\nWrite-back: ${created.length} Beads IDs written to ${planPath}`);
+  } catch (err) {
+    console.warn(`\n  ⚠️  Write-back failed: ${err.message}`);
+  }
 }
 
 try {
