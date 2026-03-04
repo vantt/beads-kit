@@ -8,14 +8,30 @@
 
 ### Morning: Install the Integration
 
+Install as npm CLI (recommended):
+
+```bash
+# 1. Install globally from beads_integration folder
+npm install -g /path/to/beads_integration
+# Now you have `beads-kit` command available
+
+# 2. Install into your project
+beads-kit install --target /path/to/my-project
+
+# 3. Run preflight (auto-fixes most issues)
+beads-kit doctor --fix
+
+# 4. Done! Hooks are now active
+```
+
+Or using Node directly (fallback):
+
 ```bash
 # 1. Install into your project
 node install.cjs --target /path/to/my-project
 
-# 2. Run preflight (auto-fixes most issues)
-node /path/to/my-project/.claude/scripts/beads-integration-setup.cjs --fix
-
-# 3. Done! Hooks are now active
+# 2. Run preflight
+node /path/to/my-project/.claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 ### Afternoon: Create Your First Plan
@@ -30,8 +46,17 @@ claude code
 
 # 3. Wait for /plan to create plans/260304-1601-auth/plan.md
 
-# 4. After plan is created, sync it to Beads:
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-auth/plan.md epic-123
+# 4a. Auto-trigger (recommended): Add beads_epic to plan.md frontmatter
+#     Edit plans/260304-1601-auth/plan.md top to include:
+#     ---
+#     beads_epic: epic-123
+#     ---
+#     Save the file; hook auto-triggers bridge!
+
+# 4b. Manual trigger (fallback):
+beads-kit bridge plans/260304-1601-auth/plan.md epic-123
+# Or using Node:
+# node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-auth/plan.md epic-123
 
 # 5. Verify in Beads:
 bd show epic-123
@@ -55,6 +80,47 @@ bd close epic-123
 # Use instead: bd update epic-123 --status=awaiting_review
 # After human verification, human can close: bd close epic-123 --force
 ```
+
+---
+
+## Using the beads-kit CLI
+
+After installing `beads_integration` with `npm install -g`, you have the `beads-kit` command available globally.
+
+### Command Reference
+
+```bash
+# Install integration into a project
+beads-kit install --target /path/to/project [--dry-run] [--force]
+
+# Run global installation (all Claude Code sessions)
+beads-kit install --global [--dry-run] [--force]
+
+# Setup: Run preflight check and auto-fix
+beads-kit doctor [--fix]
+
+# Bridge: Sync plan.md to Beads (manual trigger)
+beads-kit bridge <plan.md> <epic-id> [--dry-run]
+```
+
+### Examples
+
+```bash
+# Install into single project
+beads-kit install --target ~/my-project
+
+# Verify setup is correct
+beads-kit doctor
+# If issues found, auto-fix them:
+beads-kit doctor --fix
+
+# Sync a plan to Beads (see what would be created first)
+beads-kit bridge plans/260304-1601-auth/plan.md epic-123 --dry-run
+# Then actually create the tasks:
+beads-kit bridge plans/260304-1601-auth/plan.md epic-123
+```
+
+**Note:** All `beads-kit` commands are equivalent to running the Node.js scripts directly; the CLI is just a convenience wrapper.
 
 ---
 
@@ -145,7 +211,31 @@ ClaudeKit plans live in plan.md (session-local), but Beads issues live in `.bead
 
 Result: Plan phases aren't tracked in Beads; no cross-session visibility.
 
-### The Solution: One-Way Bridge
+### The Solution: Dual-Mode Bridge
+
+Two modes supported based on frontmatter:
+
+**Mode A — Single Task Linking:**
+
+Link one plan to one existing Beads issue:
+
+```
+plan.md frontmatter:
+┌──────────────────────────────────────┐
+│ ---                                   │
+│ beads_task: bug-123                  │
+│ ---                                   │
+└──────────────────────────────────────┘
+         ↓ (bridge hook)
+        ↓
+Beads bug-123 updated:
+┌──────────────────────────────────────┐
+│ Description: "Plan: plans/.../plan.md" │
+│ (Link added to description)            │
+└──────────────────────────────────────┘
+```
+
+**Mode B — Multi-Phase Epic Sync:**
 
 Bridge script reads plan.md phase table and creates corresponding Beads tasks:
 
@@ -176,15 +266,43 @@ plan.md (session):
 
 ### How to Use It
 
-After `/plan` creates your plan.md:
+#### Option A: Link to Single Task (beads_task mode)
+
+For simple plans tied to one existing issue:
+
+```bash
+# 1. Edit plan.md frontmatter
+---
+title: "Fix login crash"
+beads_task: bug-123
+---
+
+# 2. Save file; hook auto-triggers
+# Output:
+# ✓ Updated bug-123 description with plan path
+
+# 3. In Beads, navigate from issue to plan via description link
+```
+
+#### Option B: Create Sub-Tasks (beads_epic mode)
+
+For complex multi-phase plans:
 
 ```bash
 # 1. Find your epic ID
 bd show --type=epic | grep -i "my project"
 # Output: epic-123 [open] My Project Epic
 
-# 2. Run bridge (safe: creates tasks, updates plan.md)
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md epic-123
+# 2a. Edit plan.md frontmatter OR run bridge with CLI
+# Option A (auto-trigger):
+---
+title: "Implement feature"
+beads_epic: epic-123
+---
+# Save file; hook auto-triggers
+
+# Option B (manual):
+beads-kit bridge plans/260304-1601-feature/plan.md epic-123
 
 # Output:
 # Phase: phase-01-setup
@@ -202,17 +320,75 @@ node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md 
 
 First run (no tasks exist):
 ```bash
-node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123
+beads-kit bridge plan.md epic-123
 # Output: Created 5 tasks
 ```
 
 Second run (tasks already exist):
 ```bash
-node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123
+beads-kit bridge plan.md epic-123
 # Output: All 5 tasks already present; no changes
 ```
 
 Safe to run anytime — never creates duplicates.
+
+---
+
+## Automatic Beads Issue Linking
+
+### Overview
+
+Add either `beads_task: <id>` or `beads_epic: <id>` to your plan.md YAML frontmatter. Bridge runs automatically — no manual invocation needed.
+
+### Example Frontmatter
+
+**Mode A (single task):**
+```yaml
+---
+title: "Fix login crash"
+beads_task: bug-456
+status: pending
+---
+```
+
+**Mode B (multi-phase):**
+```yaml
+---
+title: "Implement user auth"
+beads_epic: player-545
+status: pending
+priority: P2
+---
+```
+
+When ClaudeKit writes `plan.md`, the `beads-plan-bridge-trigger` PostToolUse hook fires automatically:
+
+1. Detects file path matches `plans/*/plan.md`
+2. Reads file from disk, parses `beads_task:` or `beads_epic:` from frontmatter
+3. Validates ID format (`/^[\w.-]+$/`)
+4. **If beads_task:** Updates task description with plan path
+5. **If beads_epic:** Runs `plan-to-beads-bridge.cjs` to create sub-tasks from phase table
+6. Prints result to agent stdout
+
+### Fallback: Neither Field Present
+
+If neither `beads_task:` nor `beads_epic:` is present, hook prints a suggestion:
+
+```
+[beads-plan-bridge] No beads_task or beads_epic found in frontmatter.
+  For single task linking, add:
+    beads_task: <task-id>
+  For multi-phase sync, add:
+    beads_epic: <epic-id>
+  Or run manually:
+    node .claude/scripts/plan-to-beads-bridge.cjs "plans/.../plan.md" <epic-id>
+```
+
+### Idempotency
+
+Bridge is idempotent for Mode B — safe to re-write `plan.md` (hook re-fires but skips phases that already have Beads IDs).
+
+Mode A (beads_task) always updates description on re-trigger (safe, non-destructive).
 
 ---
 
@@ -312,7 +488,37 @@ open ←────┐
 
 ## Common Workflows
 
-### Workflow 1: New Feature Implementation
+### Workflow 1: Single-Issue Planning (Quick Fix)
+
+```bash
+# 1. Human creates issue in Beads
+bd create --type=bug --priority=P1 --title="Login page crashes"
+# Output: bug-789
+
+# 2. Human or agent triggers planning in ClaudeKit
+/plan Fix login crash
+
+# 3. Agent creates plan.md with single workflow (in plans/260304-1700-login-fix/)
+
+# 4. Agent edits plan.md frontmatter:
+---
+beads_task: bug-789
+---
+
+# 5. Agent saves; hook auto-links
+# Output: ✓ Updated bug-789 description with plan path
+
+# 6. Agent implements fix from plan
+/cook
+
+# 7. Agent updates bug status when complete
+bd update bug-789 --status=awaiting_review
+
+# 8. Human reviews and closes
+bd close bug-789
+```
+
+### Workflow 2: New Feature Implementation
 
 ```bash
 # 1. Human creates epic in Beads
@@ -320,37 +526,38 @@ bd create --type=epic --title="User authentication system"
 # Output: epic-123
 
 # 2. Human triggers planning in ClaudeKit
-/plan epic-123  # or human provides epic ID
-
-# 3. Agent runs /plan
 /plan Implement user authentication
 
-# 4. Agent creates plan.md with phases
+# 3. Agent creates plan.md with phases (in plans/260304-1601-auth/)
 
-# 5. Sync to Beads
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-auth/plan.md epic-123
+# 4. Auto-sync OR manual sync
+# Option A (Auto): Edit plan.md top to add "beads_epic: epic-123", save
+#   → Hook fires automatically, creates tasks
+
+# Option B (Manual):
+beads-kit bridge plans/260304-1601-auth/plan.md epic-123
 # Creates: beads-task-001, beads-task-002, ...
 
-# 6. Agent runs /cook (implementation)
+# 5. Agent runs /cook (implementation)
 /cook
 
-# 7. During /cook, agent closes each phase task as done
+# 6. During /cook, agent closes each phase task as done
 bd close beads-task-001 --reason="Setup complete"
 # Hook allows (P3 task)
 
 bd close beads-task-002
 # Hook allows (P3 task)
 
-# 8. After all phases closed, hook suggests:
+# 7. After all phases closed, hook suggests:
 # "💡 All children of epic-123 are closed! Consider:
 #     bd update epic-123 --status=awaiting_review"
 
-# 9. Human reviews epic and closes
+# 8. Human reviews epic and closes
 bd close epic-123  # or
 bd update epic-123 --status=awaiting_review
 ```
 
-### Workflow 2: Bug Fix (High Priority)
+### Workflow 3: Bug Fix (High Priority)
 
 ```bash
 # 1. Human creates bug issue
@@ -360,8 +567,8 @@ bd create --type=bug --priority=P0 --title="Login page crashes"
 # 2. Agent analyzes and runs /plan
 /plan Fix login crash
 
-# 3. Plan has phases; bridge creates sub-tasks
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1700-login-fix/plan.md bug-456
+# 3. Plan has phases; sync to Beads
+beads-kit bridge plans/260304-1700-login-fix/plan.md bug-456
 
 # 4. Agent tries to close bug directly
 bd close bug-456
@@ -378,7 +585,7 @@ bd update bug-456 --status=awaiting_review
 bd close bug-456
 ```
 
-### Workflow 3: Routine Task (Low Priority)
+### Workflow 4: Routine Task (Low Priority)
 
 ```bash
 # 1. Human creates P4 task (lowest priority)
@@ -533,10 +740,10 @@ node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123
 Ensure integration is healthy:
 ```bash
 # Monthly check:
-node .claude/scripts/beads-integration-setup.cjs
+node .claude/scripts/beads-integration-doctor.cjs
 
 # If issues found, auto-fix:
-node .claude/scripts/beads-integration-setup.cjs --fix
+node .claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 ---
@@ -547,7 +754,9 @@ node .claude/scripts/beads-integration-setup.cjs --fix
 
 ```bash
 # 1. Verify hooks are active
-node .claude/scripts/beads-integration-setup.cjs
+beads-kit doctor
+# If any issues, auto-fix:
+beads-kit doctor --fix
 
 # 2. Check your epic status
 bd show epic-123
@@ -603,6 +812,28 @@ A: Yes, run separately for each epic/plan.md combination.
 
 **Q: What if bd version is upgraded; are hooks still compatible?**
 A: Hooks use stable bd CLI API. Should work with bd ≥ 0.57; preflight validates.
+
+**Q: Auto-bridge not running when I save plan.md?**
+A: Check frontmatter includes either `beads_task:` or `beads_epic:`. Formats:
+```yaml
+---
+beads_task: task-123        # For single-issue linking
+---
+```
+Or:
+```yaml
+---
+beads_epic: epic-123        # For multi-phase sub-task creation
+---
+```
+If missing, hook prints a suggestion to add one. Re-save plan.md after adding frontmatter.
+
+**Q: What's the difference between beads-kit and node commands?**
+A: `beads-kit` is a CLI wrapper around the Node.js scripts. Functionally identical:
+- `beads-kit install --target X` ≈ `node install.cjs --target X`
+- `beads-kit bridge X Y` ≈ `node plan-to-beads-bridge.cjs X Y`
+- `beads-kit doctor` ≈ `node beads-integration-doctor.cjs`
+Use whichever is convenient; CLI is just friendlier if you install globally.
 
 ---
 

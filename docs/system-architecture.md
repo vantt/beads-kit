@@ -13,9 +13,10 @@
 │  ├── install.cjs (Installer Entry Point)                           │
 │  ├── src/hooks/                                                     │
 │  │   ├── beads-close-guard.cjs (PreToolUse)                       │
-│  │   └── beads-epic-rollup.cjs (PostToolUse)                      │
+│  │   ├── beads-epic-rollup.cjs (PostToolUse Bash)                 │
+│  │   └── beads-plan-bridge-trigger.cjs (PostToolUse Write)        │
 │  └── src/scripts/                                                   │
-│      ├── beads-integration-setup.cjs (Preflight)                   │
+│      ├── beads-integration-doctor.cjs (Preflight)                   │
 │      └── plan-to-beads-bridge.cjs (Bridge)                         │
 │                                                                       │
 └─────────────────────────────────────────────────────────────────────┘
@@ -31,9 +32,10 @@
 │                                                                       │
 │  ├── .claude/hooks/                                                │
 │  │   ├── beads-close-guard.cjs (Installed copy)                  │
-│  │   └── beads-epic-rollup.cjs (Installed copy)                  │
+│  │   ├── beads-epic-rollup.cjs (Installed copy)                  │
+│  │   └── beads-plan-bridge-trigger.cjs (Installed copy)          │
 │  ├── .claude/scripts/                                              │
-│  │   ├── beads-integration-setup.cjs (Installed copy)            │
+│  │   ├── beads-integration-doctor.cjs (Installed copy)            │
 │  │   └── plan-to-beads-bridge.cjs (Installed copy)               │
 │  └── .claude/settings.json (Hook paths configured)                │
 │                                                                       │
@@ -68,7 +70,21 @@
 │  │ 4. Agent sees suggestion in stdout                            │  │
 │  └─────────────────────────────────────────────────────────────┘  │
 │                                                                       │
-│  Plan-to-Beads Bridge:                                             │
+│  Auto Plan-Bridge (PostToolUse Write) — Dual Mode:                 │
+│  ┌─────────────────────────────────────────────────────────────┐  │
+│  │ 1. ClaudeKit writes plans/<slug>/plan.md                     │  │
+│  │ 2. PostToolUse fires → beads-plan-bridge-trigger.cjs         │  │
+│  │    - Check file_path matches plans/*/plan.md                 │  │
+│  │    - Read file, parse YAML frontmatter                       │  │
+│  │    - If beads_task: <id> found → Mode A: link to task        │  │
+│  │      (Update task description with plan path)                │  │
+│  │    - Else if beads_epic: <id> found → Mode B: create tasks   │  │
+│  │      (execFileSync plan-to-beads-bridge for phase table)     │  │
+│  │    - Else → print manual run suggestion                      │  │
+│  │ 3. Always exits 0 (non-blocking)                             │  │
+│  └─────────────────────────────────────────────────────────────┘  │
+│                                                                       │
+│  Plan-to-Beads Bridge (manual):                                    │
 │  ┌─────────────────────────────────────────────────────────────┐  │
 │  │ 1. After /plan finishes, user runs:                          │  │
 │  │    node .claude/scripts/plan-to-beads-bridge.cjs [...]       │  │
@@ -321,16 +337,17 @@ beads_integration/src/
 target/.claude/
     ├── hooks/
     │   ├── beads-close-guard.cjs
-    │   └── beads-epic-rollup.cjs
+    │   ├── beads-epic-rollup.cjs
+    │   └── beads-plan-bridge-trigger.cjs
     ├── scripts/
-    │   ├── beads-integration-setup.cjs
+    │   ├── beads-integration-doctor.cjs
     │   └── plan-to-beads-bridge.cjs
     └── settings.json (hook paths merged)
 ```
 
 ### During Preflight Check
 ```
-beads-integration-setup.cjs
+beads-integration-doctor.cjs
     ↓ (queries)
 System:
     - Node.js version check
@@ -408,7 +425,28 @@ beads-epic-rollup.cjs
         └─→ Result: Agent sees suggestion
 ```
 
-### During Plan-to-Beads Bridge
+### During Single-Task Link (Mode A)
+```
+plan.md frontmatter:
+    ---
+    beads_task: bug-123
+    ---
+
+    ↓ (trigger)
+
+beads-plan-bridge-trigger.cjs detects beads_task
+
+    ↓ (link task)
+
+bd update bug-123 --description="Plan: plans/260304-1700-login-fix/plan.md"
+
+    ↓
+
+Result: Beads issue description now includes plan path
+        Agent can navigate from issue to plan and vice versa
+```
+
+### During Plan-to-Beads Bridge (Mode B)
 ```
 plan.md (markdown table)
     ↓ (parse)

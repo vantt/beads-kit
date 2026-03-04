@@ -1,6 +1,6 @@
 # Project Roadmap — beads_integration
 
-**Version:** 1.0 | **Status:** Complete | **Last Updated:** 2026-03-04
+**Version:** 1.1 | **Status:** Complete | **Last Updated:** 2026-03-04
 
 ---
 
@@ -31,10 +31,12 @@
 | Deliverable | Status | Location |
 |-------------|--------|----------|
 | Installation script (project + global modes) | ✅ | `install.cjs` |
-| Preflight validation & auto-fix | ✅ | `src/scripts/beads-integration-setup.cjs` |
+| Preflight validation & auto-fix | ✅ | `src/scripts/beads-integration-doctor.cjs` |
 | Plan-to-Beads bridge (idempotent sync) | ✅ | `src/scripts/plan-to-beads-bridge.cjs` |
 | PreToolUse hook (closure guard) | ✅ | `src/hooks/beads-close-guard.cjs` |
 | PostToolUse hook (epic rollup) | ✅ | `src/hooks/beads-epic-rollup.cjs` |
+| PostToolUse Write hook (auto-bridge trigger) | ✅ | `src/hooks/beads-plan-bridge-trigger.cjs` |
+| npm CLI package (beads-kit command) | ✅ | `bin/beads-kit.cjs`, `package.json` |
 | Project README | ✅ | `README.md` |
 | PDR & overview | ✅ | `docs/project-overview-pdr.md` |
 | Codebase summary | ✅ | `docs/codebase-summary.md` |
@@ -60,14 +62,24 @@
 
 ## Release Information
 
-**Version:** 1.0
+**Version:** 1.1
 **Release Date:** 2026-03-04
 **Status:** Stable, production-ready
 
+### What's New in v1.1
+
+- **Dual-Mode Plan ↔ Beads Convention:**
+  - Mode A: `beads_task: <id>` for single-issue linking (updates task description with plan path)
+  - Mode B: `beads_epic: <id>` for multi-phase sub-task creation (existing behavior)
+  - Hook auto-detects mode from frontmatter; both trigger automatically
+  - Enables flexible planning workflows: quick-fix single-issue OR complex multi-phase epics
+
 ### What's Included
 
-- 5 source files (install.cjs + 4 hooks/scripts)
+- 8 source files (install.cjs + CLI + 5 hooks/scripts + npm config)
 - 2 installation modes (project-scoped and global)
+- npm CLI package (beads-kit command)
+- Dual-mode auto-trigger hook for plan.md saves (beads_task + beads_epic)
 - Comprehensive documentation suite
 - Research and reference materials
 

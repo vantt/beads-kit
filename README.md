@@ -17,7 +17,24 @@ AI agents in ClaudeKit can prematurely close Beads issues without human review. 
 
 ## Quick Start
 
-### Project Install (applies to one project)
+### Install as CLI (recommended)
+
+```bash
+# Install globally from the repo
+npm install -g /path/to/beads_integration
+
+# Deploy hooks to a project
+beads-kit install --target /path/to/target-project
+
+# Or deploy globally (all Claude Code sessions)
+beads-kit install --global
+
+# Run preflight check in the target project
+cd /path/to/target-project
+beads-kit doctor --fix
+```
+
+### Manual (no npm)
 
 ```bash
 # Clone or download beads_integration
@@ -28,13 +45,7 @@ cd /path/to/beads_integration
 node install.cjs --target /path/to/target-project
 
 # Run preflight check
-node /path/to/target-project/.claude/scripts/beads-integration-setup.cjs --fix
-```
-
-### Global Install (applies to ALL Claude Code sessions)
-
-```bash
-node install.cjs --global [--dry-run] [--force]
+node /path/to/target-project/.claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 ## Post-Install Setup
@@ -53,17 +64,18 @@ After installation completes:
 
 4. **Verify installation**:
    ```bash
-   node .claude/scripts/beads-integration-setup.cjs
+   node .claude/scripts/beads-integration-doctor.cjs
    ```
 
 ## What Gets Installed
 
 | File | Purpose |
 |------|---------|
-| `.claude/scripts/beads-integration-setup.cjs` | Preflight checker (bd version, .beads dir, awaiting_review status, hook dirs) |
+| `.claude/scripts/beads-integration-doctor.cjs` | Preflight checker (bd version, .beads dir, awaiting_review status, hook dirs) |
 | `.claude/scripts/plan-to-beads-bridge.cjs` | Parse plan.md phase table → create Beads sub-tasks with deps |
 | `.claude/hooks/beads-close-guard.cjs` | PreToolUse hook: blocks premature `bd close` per closure matrix |
 | `.claude/hooks/beads-epic-rollup.cjs` | PostToolUse hook: suggests epic closure after `bd close` |
+| `.claude/hooks/beads-plan-bridge-trigger.cjs` | PostToolUse hook: auto-runs bridge when plan.md is written |
 | `.claude/settings.json` | Hook configuration (merged with existing settings) |
 
 ## Key Concepts
@@ -86,6 +98,31 @@ node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md 
 ```
 
 Script is idempotent — re-runs update existing tasks.
+
+### Auto-trigger (recommended)
+
+Two modes supported. Add one of the following to your plan.md YAML frontmatter:
+
+**Mode A — Single Task (new):**
+```yaml
+---
+title: "Fix login bug"
+beads_task: bug-123
+---
+```
+Links one plan.md to one existing Beads issue. Hook updates the issue description with plan path.
+
+**Mode B — Multi-Phase (existing):**
+```yaml
+---
+title: "My feature"
+beads_epic: player-545
+---
+```
+Links plan phases to epic child tasks. Hook auto-creates sub-tasks from phase table.
+
+ClaudeKit will automatically run the bridge when it writes `plan.md` — no manual invocation needed.
+If neither field is present, the hook prints the manual run command as a suggestion instead.
 
 ## Documentation
 
@@ -124,7 +161,7 @@ bd convention set custom-status awaiting_review "Awaiting Human Review"
 
 **Re-run preflight with auto-fix**
 ```bash
-node .claude/scripts/beads-integration-setup.cjs --fix
+node .claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 ## Support

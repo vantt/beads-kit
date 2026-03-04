@@ -137,7 +137,7 @@ node install.cjs --target /path/to/project
 node install.cjs --global
 
 # Validate
-node .claude/scripts/beads-integration-setup.cjs --fix
+node .claude/scripts/beads-integration-doctor.cjs --fix
 
 # Sync plan to Beads
 node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123
@@ -157,7 +157,7 @@ beads_integration/
 ├── install.cjs
 ├── src/
 │   ├── scripts/
-│   │   ├── beads-integration-setup.cjs
+│   │   ├── beads-integration-doctor.cjs
 │   │   └── plan-to-beads-bridge.cjs
 │   └── hooks/
 │       ├── beads-close-guard.cjs

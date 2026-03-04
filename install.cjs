@@ -19,11 +19,12 @@
  *                    Settings file: ~/.claude/settings.json (applies to ALL Claude sessions)
  *
  * Both modes install:
- *   <dest>/.claude/scripts/beads-integration-setup.cjs  — preflight checker
+ *   <dest>/.claude/scripts/beads-integration-doctor.cjs — preflight checker
  *   <dest>/.claude/scripts/plan-to-beads-bridge.cjs     — plan → beads sync
- *   <dest>/.claude/hooks/beads-close-guard.cjs           — PreToolUse hook
- *   <dest>/.claude/hooks/beads-epic-rollup.cjs           — PostToolUse hook
- *   <dest>/.claude/settings.json                         — hook config (merged)
+ *   <dest>/.claude/hooks/beads-close-guard.cjs              — PreToolUse hook
+ *   <dest>/.claude/hooks/beads-epic-rollup.cjs            — PostToolUse Bash hook
+ *   <dest>/.claude/hooks/beads-plan-bridge-trigger.cjs    — PostToolUse Write hook
+ *   <dest>/.claude/settings.json                          — hook config (merged)
  *
  * Options:
  *   --target <path>  Target project root (mutually exclusive with --global)
@@ -142,6 +143,9 @@ function mergeSettings(dest) {
   const epicRollupCmd = GLOBAL
     ? `node "${path.join(HOOKS_INSTALL_DIR, 'beads-epic-rollup.cjs').replace(/\\/g, '/')}"`
     : 'node .claude/hooks/beads-epic-rollup.cjs';
+  const planBridgeCmd = GLOBAL
+    ? `node "${path.join(HOOKS_INSTALL_DIR, 'beads-plan-bridge-trigger.cjs').replace(/\\/g, '/')}"`
+    : 'node .claude/hooks/beads-plan-bridge-trigger.cjs';
 
   const beadsHooks = {
     PreToolUse: [
@@ -154,6 +158,10 @@ function mergeSettings(dest) {
       {
         matcher: 'Bash',
         hooks: [{ type: 'command', command: epicRollupCmd }],
+      },
+      {
+        matcher: 'Write',
+        hooks: [{ type: 'command', command: planBridgeCmd }],
       },
     ],
   };
@@ -198,6 +206,70 @@ function mergeSettings(dest) {
   installed++;
 }
 
+// ─── Markdown patching (CLAUDE.md / AGENTS.md) ─────────────────────────────
+
+const MARKER_START = (id) => `<!-- beads-integration:${id}:start -->`;
+const MARKER_END = (id) => `<!-- beads-integration:${id}:end -->`;
+
+/**
+ * Patches a markdown file by injecting template content between marker comments.
+ * Idempotent: replaces existing block if markers found, appends if not.
+ * Skips if content is already identical.
+ *
+ * @param {string} mdPath - Absolute path to CLAUDE.md or AGENTS.md
+ * @param {string} templatePath - Absolute path to template file in docs/
+ * @param {string} markerId - Unique marker ID (e.g., 'closure-protocol')
+ */
+function patchMarkdownFile(mdPath, templatePath, markerId) {
+  const label = GLOBAL ? path.relative(TARGET, mdPath) : path.relative(TARGET, mdPath);
+
+  // Read template — strip the copy-paste instruction header (first 5 lines)
+  let template;
+  try {
+    const raw = fs.readFileSync(templatePath, 'utf8');
+    // Remove lines before the first "---" separator (the instruction header)
+    const firstSep = raw.indexOf('\n---\n');
+    template = firstSep !== -1 ? raw.slice(firstSep + 5).trim() : raw.trim();
+  } catch (err) {
+    console.warn(`  ⚠️  Template not found: ${templatePath} — skipping`);
+    return;
+  }
+
+  const block = `${MARKER_START(markerId)}\n${template}\n${MARKER_END(markerId)}`;
+
+  // Read existing file (or empty if new)
+  let existing = '';
+  if (fs.existsSync(mdPath)) {
+    existing = fs.readFileSync(mdPath, 'utf8');
+  }
+
+  // Check if markers already exist → replace block
+  const markerRe = new RegExp(
+    `${MARKER_START(markerId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\s\\S]*?${MARKER_END(markerId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`,
+  );
+
+  let updated;
+  if (markerRe.test(existing)) {
+    const oldBlock = existing.match(markerRe)[0];
+    if (oldBlock === block) {
+      console.log(`  ✓ ${label} (unchanged)`);
+      skipped++;
+      return;
+    }
+    updated = existing.replace(markerRe, block);
+    console.log(`  ↺ ${label} (updated)`);
+  } else {
+    // Append with separator
+    updated = existing ? `${existing.trimEnd()}\n\n${block}\n` : `${block}\n`;
+    console.log(`  + ${label} (section injected)`);
+  }
+
+  if (!DRY_RUN) {
+    fs.writeFileSync(mdPath, updated, 'utf8');
+  }
+  installed++;
+}
+
 // ─── Main ───────────────────────────────────────────────────────────────────
 
 console.log('Beads ↔ ClaudeKit Integration — Installer');
@@ -233,6 +305,21 @@ for (const file of fs.readdirSync(path.join(SRC, 'hooks'))) {
 console.log('Settings:');
 mergeSettings(path.join(CLAUDE_DIR, 'settings.json'));
 
+// Patch CLAUDE.md and AGENTS.md (project mode only — global doesn't have project-level md files)
+if (!GLOBAL) {
+  console.log('Markdown:');
+  patchMarkdownFile(
+    path.join(TARGET, 'CLAUDE.md'),
+    path.join(__dirname, 'docs', 'closure-protocol-claude-md.md'),
+    'closure-protocol',
+  );
+  patchMarkdownFile(
+    path.join(TARGET, 'AGENTS.md'),
+    path.join(__dirname, 'docs', 'closure-policy-agents-md.md'),
+    'closure-policy',
+  );
+}
+
 // Summary
 console.log('');
 console.log(`────────────────────────────`);
@@ -240,17 +327,17 @@ console.log(`Installed: ${installed} | Skipped (unchanged): ${skipped}`);
 
 // Post-install instructions
 const preflightPath = GLOBAL
-  ? `node "${path.join(CLAUDE_DIR, 'scripts', 'beads-integration-setup.cjs').replace(/\\/g, '/')}"`
-  : 'node .claude/scripts/beads-integration-setup.cjs';
+  ? `node "${path.join(CLAUDE_DIR, 'scripts', 'beads-integration-doctor.cjs').replace(/\\/g, '/')}"`
+  : 'node .claude/scripts/beads-integration-doctor.cjs';
 
+const setupAlt = `beads-kit doctor --fix`;
 console.log(`
 Next steps:
   1. Run preflight check${GLOBAL ? ' (from any project with bd init)' : ' in target project'}:
        ${preflightPath} --fix
-
-  2. Add to CLAUDE.md (Beads Closure Protocol section):
+       (or: ${setupAlt})
+${GLOBAL ? `
+  2. Manually add Beads sections to each project's CLAUDE.md and AGENTS.md:
        See: ${path.join(__dirname, 'docs', 'closure-protocol-claude-md.md')}
-
-  3. Add to AGENTS.md (Closure Policy section):
-       See: ${path.join(__dirname, 'docs', 'closure-policy-agents-md.md')}
+       See: ${path.join(__dirname, 'docs', 'closure-policy-agents-md.md')}` : ''}
 `);

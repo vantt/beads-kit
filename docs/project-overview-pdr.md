@@ -1,6 +1,6 @@
 # Project Overview & PDR — Beads ↔ ClaudeKit Integration
 
-**Status:** Complete | **Version:** 1.0 | **Last Updated:** 2026-03-04
+**Status:** Complete | **Version:** 1.1 | **Last Updated:** 2026-03-04
 
 ---
 
@@ -58,18 +58,31 @@ Uncontrolled closure of high-risk issues (epics, features, bugs) can result in:
    - Checks if parent epic has all children closed
    - Suggests human review of parent epic closure
 
-3. **Plan-to-Beads Bridge (`plan-to-beads-bridge.cjs`)**
+3. **PostToolUse Write Hook (`beads-plan-bridge-trigger.cjs`)** — Dual-mode
+   - Fires after ClaudeKit writes any file
+   - Detects `plans/*/plan.md` saves
+   - Reads `beads_task:` or `beads_epic:` from YAML frontmatter
+   - **Mode A (beads_task):** Auto-links plan to existing Beads issue (updates description)
+   - **Mode B (beads_epic):** Auto-triggers plan-to-beads-bridge to create sub-tasks
+   - Enables zero-friction workflow (save plan → sync auto-triggered)
+
+4. **Plan-to-Beads Bridge (`plan-to-beads-bridge.cjs`)**
    - Parses plan.md phase table (structured format)
    - Auto-creates Beads sub-task for each phase
    - Sets up parent epic → child phase task dependencies
    - Idempotent: re-runs safely update existing tasks
 
-4. **Preflight Checker (`beads-integration-setup.cjs`)**
+5. **Preflight Checker (`beads-integration-doctor.cjs`)**
    - Verifies bd CLI version (≥ 0.57)
    - Confirms .beads directory exists
    - Checks awaiting_review custom status is configured
    - Validates hook installation directories
    - `--fix` flag auto-corrects configuration
+
+6. **CLI Package (`beads-kit` command)**
+   - npm-installable wrapper for all scripts
+   - Global command: `beads-kit install|setup|bridge`
+   - Friendlier than Node.js commands for daily use
 
 ### What It Does NOT Do
 
@@ -206,25 +219,42 @@ Example:
 ### TR3: File Structure
 
 ```
-src/
+beads_integration/
+├── package.json                   # npm config (defines beads-kit command)
 ├── install.cjs                    # Entry point; handles --target/--global modes
-├── scripts/
-│   ├── beads-integration-setup.cjs
-│   ├── plan-to-beads-bridge.cjs
-├── hooks/
-│   ├── beads-close-guard.cjs
-│   └── beads-epic-rollup.cjs
+├── bin/
+│   └── beads-kit.cjs             # CLI entry point (routes commands)
+├── src/
+│   ├── scripts/
+│   │   ├── beads-integration-doctor.cjs
+│   │   └── plan-to-beads-bridge.cjs
+│   └── hooks/
+│       ├── beads-close-guard.cjs
+│       ├── beads-epic-rollup.cjs
+│       └── beads-plan-bridge-trigger.cjs
 ```
 
-Post-install structure:
+Post-install structure (project mode):
 ```
 .claude/
 ├── scripts/
-│   ├── beads-integration-setup.cjs
+│   ├── beads-integration-doctor.cjs
 │   ├── plan-to-beads-bridge.cjs
 ├── hooks/
 │   ├── beads-close-guard.cjs
-│   └── beads-epic-rollup.cjs
+│   ├── beads-epic-rollup.cjs
+│   └── beads-plan-bridge-trigger.cjs
+├── settings.json                  # Merged with existing
+```
+
+Global install (`~/.claude/`):
+```
+~/.claude/
+├── scripts/
+├── hooks/
+│   ├── beads-close-guard.cjs
+│   ├── beads-epic-rollup.cjs
+│   └── beads-plan-bridge-trigger.cjs
 ├── settings.json                  # Merged with existing
 ```
 

@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Beads ↔ ClaudeKit Integration — Setup & Preflight Check
+ * Beads ↔ ClaudeKit Integration — Doctor (Diagnose & Fix)
  *
  * Checks prerequisites and auto-configures missing pieces.
  * Usage:
- *   node .claude/scripts/beads-integration-setup.cjs [--fix]
+ *   node .claude/scripts/beads-integration-doctor.cjs [--fix]
  *
  * Checks:
  *   1. bd CLI available + version (≥ 0.57)

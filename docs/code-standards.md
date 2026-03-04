@@ -207,8 +207,54 @@ process.stderr.write('❌ Epic cannot be closed. Use: bd update issue-123 --stat
 - 2 = Block command execution (write reason to stderr)
 - 1 = Internal error; pass-through (allow as fallback)
 
-**PostToolUse hooks:**
+**PostToolUse hooks (Bash):**
 - 0 = Always (non-blocking; never exit with 2)
+
+**PostToolUse Write hooks (file writes):**
+- 0 = Always (non-blocking; never exit with 2)
+
+---
+
+## PostToolUse Write Hooks (New)
+
+### Input Format
+
+PostToolUse Write hooks receive stdin with file write details:
+
+```json
+{
+  "tool_input": {
+    "file_path": "plans/260304-1601-feature/plan.md",
+    "content": "---\nbeads_epic: epic-123\n---\n..."
+  }
+}
+```
+
+**Available fields:**
+- `tool_input.file_path` — Absolute path to file being written
+- `tool_input.content` — File contents as string
+
+### Pattern Matching
+
+Match on file path using patterns:
+
+```javascript
+const PLAN_MD_PATTERN = /plans\/[^/]+\/plan\.md$/;
+
+function matchesPlanPath(filePath) {
+  return PLAN_MD_PATTERN.test(filePath);
+}
+```
+
+### Output
+
+Write advisory messages to stderr (visible to user):
+
+```javascript
+process.stderr.write('[hook-name] Message to user\n');
+```
+
+**Always exit 0** (non-blocking; never prevent write).
 
 ---
 
@@ -416,7 +462,7 @@ node --check src/hooks/*.cjs
 node --check src/scripts/*.cjs
 
 # Test with real bd commands in a test project
-node src/scripts/beads-integration-setup.cjs --fix
+node src/scripts/beads-integration-doctor.cjs --fix
 node src/scripts/plan-to-beads-bridge.cjs test.md epic-123 --dry-run
 ```
 
@@ -497,6 +543,40 @@ Use JSDoc-style for public functions:
  * @throws {Error} When condition is met
  */
 ```
+
+---
+
+## Hook Registry
+
+All installed hooks and their types:
+
+| Hook | Type | Purpose | Exit 0 | Exit 2 |
+|------|------|---------|--------|--------|
+| `beads-close-guard.cjs` | PreToolUse (Bash) | Block dangerous closes | Allow | Block |
+| `beads-epic-rollup.cjs` | PostToolUse (Bash) | Suggest epic closure | Always | N/A |
+| `beads-plan-bridge-trigger.cjs` | PostToolUse (Write) | Auto-trigger bridge on plan.md save | Always | N/A |
+
+### Hook Installation
+
+Installer adds hooks to `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      "./hooks/beads-close-guard.cjs"
+    ],
+    "PostToolUse": [
+      "./hooks/beads-epic-rollup.cjs"
+    ],
+    "Write": [
+      "./hooks/beads-plan-bridge-trigger.cjs"
+    ]
+  }
+}
+```
+
+**Note:** "Write" is a sub-type of PostToolUse, triggered specifically on file writes.
 
 ---
 

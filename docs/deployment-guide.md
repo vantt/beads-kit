@@ -40,9 +40,58 @@ ls -la .claude/
 
 ---
 
+## Quick Start with npm CLI (Recommended)
+
+If `beads_integration` is installed globally via npm:
+
+```bash
+# Install into a single project
+beads-kit install --target /path/to/my-project
+
+# Run preflight check (auto-fix issues)
+beads-kit doctor --fix
+
+# Done! Hooks are active.
+```
+
+**Advantages:**
+- Simpler command syntax than Node.js
+- Single global `beads-kit` command works in any project
+- Auto-updated when npm package updates
+
+**Install beads-kit globally first:**
+```bash
+npm install -g /path/to/beads_integration
+```
+
+---
+
 ## Installation Procedures
 
-### Option A: Project Install (Single Project)
+### Option A: Project Install with CLI (Recommended)
+
+Install using `beads-kit` command (requires global npm install above).
+
+#### Step 1: Install with CLI
+
+```bash
+beads-kit install --target /path/to/target-project --dry-run
+# Review output; if correct:
+beads-kit install --target /path/to/target-project
+```
+
+#### Step 2: Run Preflight
+
+```bash
+cd /path/to/target-project
+beads-kit doctor --fix
+```
+
+#### Remaining Steps: See "Option B" below (same post-install steps)
+
+---
+
+### Option B: Project Install with Node (Fallback)
 
 Installs hooks and scripts into one target project. Good for testing or isolated deployments.
 
@@ -79,7 +128,7 @@ node install.cjs --target /path/to/target-project
 
 Next steps:
 1. Run preflight check:
-   node /path/to/target-project/.claude/scripts/beads-integration-setup.cjs --fix
+   node /path/to/target-project/.claude/scripts/beads-integration-doctor.cjs --fix
 
 2. After preflight succeeds, add sections to your project:
    - Copy docs/closure-protocol-claude-md.md → CLAUDE.md
@@ -93,7 +142,7 @@ Next steps:
 
 ```bash
 cd /path/to/target-project
-node .claude/scripts/beads-integration-setup.cjs --fix
+node .claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 **Expected output (success):**
@@ -179,7 +228,7 @@ node install.cjs --global
 
 Next steps:
 1. Global preflight is per-project. In each project using Beads:
-   node ~/.claude/scripts/beads-integration-setup.cjs --fix
+   node ~/.claude/scripts/beads-integration-doctor.cjs --fix
 
 2. Add documentation sections to each project's CLAUDE.md and AGENTS.md
 ```
@@ -190,7 +239,7 @@ For each project using Beads:
 
 ```bash
 cd /path/to/project-1
-node ~/.claude/scripts/beads-integration-setup.cjs --fix
+node ~/.claude/scripts/beads-integration-doctor.cjs --fix
 
 # Add CLAUDE.md + AGENTS.md sections (same as project install)
 ```
@@ -219,7 +268,7 @@ The `awaiting_review` custom status must be configured once per Beads project:
 Preflight checker auto-configures with `--fix`:
 
 ```bash
-node .claude/scripts/beads-integration-setup.cjs --fix
+node .claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 ### Manual
@@ -236,14 +285,40 @@ bd convention list | grep awaiting_review
 
 ---
 
-## Post-Installation: Plan-to-Beads Bridge
+## Post-Installation: Plan-to-Beads Bridge (Dual Mode)
 
-After creating a plan with `/plan`, sync it to Beads:
+After creating a plan with `/plan`, sync it to Beads using one of two modes:
 
-### Basic Usage
+### Option 1: Auto-Trigger (Zero-Friction)
+
+Edit your plan.md and add to YAML frontmatter **Mode A or B:**
+
+**Mode A — Single Task (new):**
+```yaml
+---
+beads_task: bug-123
+---
+```
+Links plan to one existing Beads issue; updates issue description with plan path.
+
+**Mode B — Multi-Phase (existing):**
+```yaml
+---
+beads_epic: epic-123
+---
+```
+Creates sub-tasks from plan.md phase table; links all to epic parent.
+
+Save the file. The `beads-plan-bridge-trigger` PostToolUse Write hook will auto-fire.
+
+**Advantages:** No manual command needed; happens on save; auto-detects mode from frontmatter.
+
+### Option 2: Manual CLI Command (Mode B only)
+
+For multi-phase plans using Mode B (beads_epic):
 
 ```bash
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md epic-123
+beads-kit bridge plans/260304-1601-feature/plan.md epic-123
 ```
 
 **Arguments:**
@@ -252,13 +327,34 @@ node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md 
 
 **Optional flags:**
 - `--dry-run` — Show what would be created without modifying Beads
-- `--json` — Output results as JSON (for automation)
 
-### Example: Dry-Run First
+**Note:** Mode A (beads_task) is single-issue linking; no sub-tasks to create, so no manual bridge needed.
+
+### Option 3: Node.js Command (Fallback)
+
+```bash
+node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md epic-123
+```
+
+### Example: Mode A (Single Task)
+
+```yaml
+# Edit plan.md frontmatter:
+---
+title: "Fix login crash"
+beads_task: bug-456
+---
+
+# Save file
+# Output (auto-trigger):
+# ✓ Updated bug-456 description with plan path: plans/260304-1700-login-fix/plan.md
+```
+
+### Example: Mode B (Multi-Phase, Dry-Run First)
 
 ```bash
 # See what will be created
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md epic-123 --dry-run
+beads-kit bridge plans/260304-1601-feature/plan.md epic-123 --dry-run
 
 # Output:
 # Would create 5 tasks:
@@ -267,7 +363,7 @@ node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md 
 # - ...
 
 # Then actually create
-node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md epic-123
+beads-kit bridge plans/260304-1601-feature/plan.md epic-123
 
 # Output:
 # Created 5 tasks; linked to epic-123
@@ -275,15 +371,17 @@ node .claude/scripts/plan-to-beads-bridge.cjs plans/260304-1601-feature/plan.md 
 
 ### Idempotency
 
-Safe to re-run on same plan.md:
+**Mode A:** Safe to re-save plan.md; description updated each time (non-destructive).
+
+**Mode B:** Safe to re-run on same plan.md:
 
 ```bash
 # First run: creates 5 tasks
-node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123
+beads-kit bridge plan.md epic-123
 # Output: Created 5 tasks
 
 # Second run: skips existing tasks
-node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123
+beads-kit bridge plan.md epic-123
 # Output: All 5 tasks already present; no changes
 ```
 
@@ -305,7 +403,7 @@ bd --version
 
 **Verify in preflight:**
 ```bash
-node .claude/scripts/beads-integration-setup.cjs
+node .claude/scripts/beads-integration-doctor.cjs
 # If blocked by version: upgrade bd
 # If "command not found": add bd to PATH
 ```
@@ -330,7 +428,7 @@ ls -la .beads/
 
 **Solution (automatic):**
 ```bash
-node .claude/scripts/beads-integration-setup.cjs --fix
+node .claude/scripts/beads-integration-doctor.cjs --fix
 ```
 
 **Solution (manual):**
@@ -442,7 +540,7 @@ cat .claude/settings.json | jq '.hooks.PreToolUse'
 # Delete hook and script files:
 rm .claude/hooks/beads-close-guard.cjs
 rm .claude/hooks/beads-epic-rollup.cjs
-rm .claude/scripts/beads-integration-setup.cjs
+rm .claude/scripts/beads-integration-doctor.cjs
 rm .claude/scripts/plan-to-beads-bridge.cjs
 
 # Remove CLAUDE.md + AGENTS.md sections (manually delete or restore backup)
@@ -455,7 +553,7 @@ rm .claude/scripts/plan-to-beads-bridge.cjs
 # Delete hook files:
 rm ~/.claude/hooks/beads-close-guard.cjs
 rm ~/.claude/hooks/beads-epic-rollup.cjs
-rm ~/.claude/scripts/beads-integration-setup.cjs
+rm ~/.claude/scripts/beads-integration-doctor.cjs
 rm ~/.claude/scripts/plan-to-beads-bridge.cjs
 ```
 
@@ -469,7 +567,7 @@ After installation, verify with this checklist:
 - [ ] `bd --version` shows ≥ 0.57.0
 - [ ] `.beads/` directory exists in project
 - [ ] `.claude/settings.json` exists with hook paths
-- [ ] Preflight check passes: `node .claude/scripts/beads-integration-setup.cjs`
+- [ ] Preflight check passes: `node .claude/scripts/beads-integration-doctor.cjs`
 - [ ] CLAUDE.md includes closure protocol section
 - [ ] AGENTS.md includes closure policy section
 - [ ] Plan-to-Beads bridge runs without errors: `node .claude/scripts/plan-to-beads-bridge.cjs plan.md epic-123 --dry-run`
@@ -528,7 +626,7 @@ bd close <test-task> --dry-run
 # Should show block message or allow message
 
 # Monthly: Re-run preflight
-node .claude/scripts/beads-integration-setup.cjs
+node .claude/scripts/beads-integration-doctor.cjs
 # Should pass all checks
 
 # On bd upgrade: Verify still compatible

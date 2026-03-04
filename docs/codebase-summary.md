@@ -9,11 +9,14 @@
 | File | LOC | Purpose |
 |------|-----|---------|
 | `install.cjs` | 256 | Installer; handles both project and global installation modes |
-| `src/scripts/beads-integration-setup.cjs` | 192 | Preflight checker; validates bd CLI, .beads dir, awaiting_review status |
+| `bin/beads-kit.cjs` | 55 | CLI entry point; routes subcommands (install, setup, bridge) |
+| `src/scripts/beads-integration-doctor.cjs` | 192 | Preflight checker; validates bd CLI, .beads dir, awaiting_review status |
 | `src/scripts/plan-to-beads-bridge.cjs` | 284 | Parse plan.md → create Beads sub-tasks with dependencies |
 | `src/hooks/beads-close-guard.cjs` | 201 | PreToolUse hook; blocks premature `bd close` by type/priority |
 | `src/hooks/beads-epic-rollup.cjs` | 50 | PostToolUse hook; suggests epic closure after sub-tasks close |
-| **Total** | **983** | |
+| `src/hooks/beads-plan-bridge-trigger.cjs` | 156 | PostToolUse Write hook; dual-mode auto-trigger (beads_task + beads_epic) |
+| `package.json` | ~25 | npm package config; defines `beads-kit` CLI command |
+| **Total** | **1,219** | |
 
 ---
 
@@ -22,14 +25,18 @@
 ```
 beads_integration/
 ├── README.md                          # Project readme
+├── package.json                       # npm package config (beads-kit CLI)
 ├── install.cjs                        # Entry point for installation
+├── bin/
+│   └── beads-kit.cjs                  # CLI entry point (routes subcommands)
 ├── src/
 │   ├── scripts/
-│   │   ├── beads-integration-setup.cjs    # Preflight validator + auto-fixer
+│   │   ├── beads-integration-doctor.cjs    # Preflight validator + auto-fixer
 │   │   └── plan-to-beads-bridge.cjs       # Plan.md → Beads sync
 │   └── hooks/
 │       ├── beads-close-guard.cjs          # PreToolUse hook
-│       └── beads-epic-rollup.cjs          # PostToolUse hook
+│       ├── beads-epic-rollup.cjs          # PostToolUse hook
+│       └── beads-plan-bridge-trigger.cjs  # PostToolUse Write hook
 ├── docs/                              # Project documentation
 │   ├── project-overview-pdr.md
 │   ├── codebase-summary.md            # This file
@@ -77,7 +84,7 @@ beads_integration/
 
 ---
 
-### `src/scripts/beads-integration-setup.cjs` (192 LOC)
+### `src/scripts/beads-integration-doctor.cjs` (192 LOC)
 
 **Role:** Preflight validation and auto-fix
 
@@ -102,7 +109,7 @@ beads_integration/
 
 **Usage:**
 ```bash
-node .claude/scripts/beads-integration-setup.cjs [--fix]
+node .claude/scripts/beads-integration-doctor.cjs [--fix]
 ```
 
 ---
@@ -210,6 +217,83 @@ node .claude/scripts/plan-to-beads-bridge.cjs <plan.md> <epic-id> [--dry-run]
 💡 All children of epic-123 are now closed. Consider:
    bd update epic-123 --status=awaiting_review
 ```
+
+---
+
+### `src/hooks/beads-plan-bridge-trigger.cjs` (156 LOC)
+
+**Role:** PostToolUse Write hook — Dual-mode auto-trigger (beads_task + beads_epic)
+
+**Responsibility:**
+- Fire after ClaudeKit writes any file
+- Match against `plans/*/plan.md` pattern
+- Parse YAML frontmatter for `beads_task:` or `beads_epic:` field
+- **Mode A (beads_task):** If valid task ID found, link plan to existing Beads issue
+- **Mode B (beads_epic):** If valid epic ID found, auto-run plan-to-beads-bridge.cjs to create sub-tasks
+- If neither field found, print suggestion with manual run command
+- Always exit 0 (fail-open)
+
+**Key Functions:**
+- `matchesPlanPath(filePath)` — Check if path matches `plans/*/plan.md`
+- `parseBeadsFrontmatter(content)` — Extract YAML frontmatter, parse beads_task/beads_epic
+- `linkTaskToPlan(taskId, planPath)` — Update Beads issue description with plan path (Mode A)
+- `runBridge(planPath, epicId)` — Execute bridge script for phase table sync (Mode B)
+
+**Invocation:**
+PostToolUse Write hook triggered when ClaudeKit writes file; reads file path from stdin.
+
+**Output Example (Mode A):**
+```
+[beads-plan-bridge] Linking single task bug-123 to plan...
+✓ Updated bug-123 description with plan path: plans/260304-1700-login-fix/plan.md
+```
+
+**Output Example (Mode B):**
+```
+[beads-plan-bridge] Auto-triggering for epic player-545...
+✓ Created beads-task-001 (phase-01-setup)
+...
+Summary: Created 5 tasks
+```
+
+---
+
+### `bin/beads-kit.cjs` (55 LOC)
+
+**Role:** CLI entry point for beads-kit command
+
+**Responsibility:**
+- Parse command-line arguments (install, setup, bridge)
+- Route to appropriate script (install.cjs, beads-integration-doctor.cjs, plan-to-beads-bridge.cjs)
+- Pass through arguments and flags
+- Display usage on unknown commands
+
+**Key Commands:**
+- `beads-kit install [--target <path>] [--global] [--dry-run] [--force]`
+- `beads-kit doctor [--fix]`
+- `beads-kit bridge <plan.md> <epic-id> [--dry-run]`
+
+**Exit Codes:**
+- 0 = Success
+- 1 = Fixable error
+- 2 = Blocking error
+
+---
+
+### `package.json` (~25 LOC)
+
+**Role:** npm package configuration
+
+**Responsibility:**
+- Define npm package metadata (name: `beads-claudekit`, bin: `beads-kit`)
+- Link `beads-kit` command to `bin/beads-kit.cjs` entry point
+- Enable global install via `npm install -g /path/to/beads_integration`
+- No external dependencies (zero npm packages required)
+
+**Fields:**
+- `name` — Package name for npm registry
+- `bin` — Executable name and path mapping
+- `version` — Version identifier
 
 ---
 
@@ -328,7 +412,7 @@ After bd close succeeds:
 ## Testing Coverage
 
 ### Unit Tests Implicit In Usage
-- **beads-integration-setup.cjs** — Validates bd CLI version detection
+- **beads-integration-doctor.cjs** — Validates bd CLI version detection
 - **plan-to-beads-bridge.cjs** — Idempotency tested via re-run without duplicates
 - **beads-close-guard.cjs** — Closure matrix validated with real Beads commands
 - **beads-epic-rollup.cjs** — Suggests correctly when all children closed
