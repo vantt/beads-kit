@@ -3,7 +3,7 @@
 **Date:** 2026-03-02
 **Time:** 17:44
 **Researcher:** AI Research Agent
-**Work Context:** D:/_1.FWG_PARA/1.Projects/dev/toys/workshop-player
+**Work Context:** D:/\_1.FWG_PARA/1.Projects/dev/toys/beads_integration
 
 ---
 
@@ -19,26 +19,27 @@ Beads (bd) is a **distributed, git-backed graph issue tracker explicitly designe
 
 ### Core Commands
 
-| Command | Purpose | Key Flags |
-|---------|---------|-----------|
-| `bd ready` | List unblocked tasks (ready to work on) | `--json`, `--priority N`, `--type X` |
-| `bd create "Title"` | Create new issue | `--description`, `-p PRIORITY`, `-t TYPE`, `--json` |
-| `bd update <id>` | Modify issue state | `--claim`, `--status STATE`, `--priority N`, `--json` |
-| `bd close <id>` | Mark issue done | `--reason "text"`, `--json` |
-| `bd list` | Query issues | `--status STATE`, `--assignee`, `--json` |
-| `bd show <id>` | View issue details | `--json`, shows full audit trail |
-| `bd dep add <child> <parent>` | Link dependencies | Creates blocking relationships |
-| `bd blocked` | Find blocked issues | Shows issues waiting on dependencies |
-| `bd dep tree <id>` | Visualize dependency graph | Shows hierarchical structure |
-| `bd prime` | Generate workflow context | ~1-2k tokens, injected into agent sessions |
-| `bd sync` | Synchronize with remote | Pushes/pulls changes via Dolt |
-| `bd hooks install` | Install git hooks | Auto-sync before commits |
-| `bd doctor` | Diagnostic tool | Validates state, suggests fixes |
-| `bd sql` | Raw SQL access | `--table`, `--json`, `--csv` output modes |
+| Command                       | Purpose                                 | Key Flags                                             |
+| ----------------------------- | --------------------------------------- | ----------------------------------------------------- |
+| `bd ready`                    | List unblocked tasks (ready to work on) | `--json`, `--priority N`, `--type X`                  |
+| `bd create "Title"`           | Create new issue                        | `--description`, `-p PRIORITY`, `-t TYPE`, `--json`   |
+| `bd update <id>`              | Modify issue state                      | `--claim`, `--status STATE`, `--priority N`, `--json` |
+| `bd close <id>`               | Mark issue done                         | `--reason "text"`, `--json`                           |
+| `bd list`                     | Query issues                            | `--status STATE`, `--assignee`, `--json`              |
+| `bd show <id>`                | View issue details                      | `--json`, shows full audit trail                      |
+| `bd dep add <child> <parent>` | Link dependencies                       | Creates blocking relationships                        |
+| `bd blocked`                  | Find blocked issues                     | Shows issues waiting on dependencies                  |
+| `bd dep tree <id>`            | Visualize dependency graph              | Shows hierarchical structure                          |
+| `bd prime`                    | Generate workflow context               | ~1-2k tokens, injected into agent sessions            |
+| `bd sync`                     | Synchronize with remote                 | Pushes/pulls changes via Dolt                         |
+| `bd hooks install`            | Install git hooks                       | Auto-sync before commits                              |
+| `bd doctor`                   | Diagnostic tool                         | Validates state, suggests fixes                       |
+| `bd sql`                      | Raw SQL access                          | `--table`, `--json`, `--csv` output modes             |
 
 ### JSON Output Format
 
 **All commands support `--json` flag** for structured machine-readable output. Agent integration uses:
+
 ```bash
 bd ready --json           # Compact task list
 bd show <id> --json       # Full issue object with all fields (~81 fields per issue)
@@ -54,6 +55,7 @@ bd create "..." --json    # Returns created issue with auto-assigned ID
 ### Storage Architecture (v0.51+)
 
 **Primary Storage:** Dolt-backed SQL database
+
 - **Embedded Mode (default):** Single-writer, auto-commits after each operation
 - **Server Mode (recommended for agents):** Multi-writer via running `dolt sql-server` on port 3307
 - **Fallback:** SQLite for ephemeral data (molecules, wisps)
@@ -61,6 +63,7 @@ bd create "..." --json    # Returns created issue with auto-assigned ID
 ### Issue Data Model
 
 Issues contain ~81 fields:
+
 - **Core:** ID (hash-based, e.g., `bd-a1b2c3`), title, description, status, priority, type
 - **Metadata:** Created/updated timestamps, actor attribution, parent reference
 - **Relations:** Dependency edges (blocks, parent-child, conditional-blocks, waits-for, relates-to)
@@ -69,6 +72,7 @@ Issues contain ~81 fields:
 ### Zero-Conflict ID Design
 
 IDs are **content-addressed hashes:** `sha256(prefix + title + description)[:6]`
+
 - Prevents merge collisions when agents work in parallel across branches
 - Enables safe rebasing/merging without manual conflict resolution
 - Supports hierarchical IDs: `bd-a3f8` (epic) → `bd-a3f8.1` (task) → `bd-a3f8.1.1` (subtask)
@@ -76,17 +80,20 @@ IDs are **content-addressed hashes:** `sha256(prefix + title + description)[:6]`
 ### Synchronization Mechanisms
 
 **Three sync modes:**
+
 1. **Dolt-native:** Dolt remotes only (`bd dolt push`/`bd dolt pull`)
 2. **Dolt-in-Git:** JSONL export + Git tracking
 3. **Belt-and-Suspenders:** Both Dolt + JSONL for maximum safety
 
 **Federation System (multi-writer):**
+
 - MySQL port (3306/3307) for SQL access
 - RemotesAPI port (8080) for P2P sync
 - Three topologies: hub-spoke, mesh, hierarchical
 - Credentials: AES-256 encrypted, stored locally
 
 **Sync Commands:**
+
 ```bash
 bd dolt push                    # Push to Dolt remote
 bd dolt pull                    # Pull from Dolt remote
@@ -97,6 +104,7 @@ bd federation sync              # Peer-to-peer synchronization
 ### Git Integration
 
 **Embedded hooks** (auto-installed via `bd init` or `bd hooks install`):
+
 - Pre-commit hook: Auto-commits pending Dolt changes
 - Post-merge hook: Pulls remote changes after git merges
 - Hooks are thin shims delegating to `bd hook {name}`, auto-updated on version changes
@@ -111,10 +119,12 @@ bd federation sync              # Peer-to-peer synchronization
 Beads uses a **lifecycle event model** with extension points:
 
 **Persistent Hooks (CLI level):**
+
 - `PersistentPreRun` — Before command execution (auto-import, DB validation)
 - `PersistentPostRun` — After command completion (auto-flush, cleanup)
 
 **FlushManager Triggers (internal data write synchronization):**
+
 - `markDirtyCh` — Requests incremental/full export
 - `timerFiredCh` — Debounce timer expiration
 - `flushNowCh` — Synchronous flush requests
@@ -123,10 +133,12 @@ Beads uses a **lifecycle event model** with extension points:
 ### Claude Code Integration Hooks
 
 **Two critical hooks for agent workflows:**
+
 1. **SessionStart Hook** — Injects `bd prime` output at conversation start (~1-2k tokens of fresh context)
 2. **PreCompact Hook** — Runs `bd prime` before context compaction to refresh stale state
 
 **Installation:**
+
 ```bash
 bd setup claude              # Global Claude Code integration
 bd setup claude --project    # Project-only installation
@@ -161,6 +173,7 @@ bd hooks uninstall            # Remove hooks
 **Package:** `beads-mcp` (Python, PyPI)
 
 **Exposed Tools:**
+
 - `create_issue` — Create with title, description, priority, type
 - `update_issue` — Modify status, assignee, priority, description
 - `list_issues` — Query by status, assignee, priority
@@ -195,6 +208,7 @@ bd update bd-abc123 --claim --json
 **Limitations:** Requires non-interactive environment (no `$EDITOR` prompts)
 
 **Flags for agents:**
+
 - `--json` — Machine-parseable output
 - `CI=true` or `GITHUB_ACTIONS=true` — Auto-detect non-interactive mode
 - `BEADS_ACTOR="agent-name"` — Attribution
@@ -215,19 +229,20 @@ bd update bd-abc123 --claim --json
 
 ### Dependency Types
 
-| Type | Semantics | Blocking? |
-|------|-----------|-----------|
-| `blocks` | Sequential — child cannot start until parent closes | Yes |
-| `parent-child` | Hierarchical — parent status cascades to children | Yes |
-| `conditional-blocks` | Child runs only if parent fails | Yes |
-| `waits-for` | Child waits for ALL children of parent to complete | Yes |
-| `relates-to` | Informational link (no blocking) | No |
-| `discovered-from` | Knowledge graph edge | No |
-| `replies-to` | Message threading | No |
+| Type                 | Semantics                                           | Blocking? |
+| -------------------- | --------------------------------------------------- | --------- |
+| `blocks`             | Sequential — child cannot start until parent closes | Yes       |
+| `parent-child`       | Hierarchical — parent status cascades to children   | Yes       |
+| `conditional-blocks` | Child runs only if parent fails                     | Yes       |
+| `waits-for`          | Child waits for ALL children of parent to complete  | Yes       |
+| `relates-to`         | Informational link (no blocking)                    | No        |
+| `discovered-from`    | Knowledge graph edge                                | No        |
+| `replies-to`         | Message threading                                   | No        |
 
 ### Ready Task Detection
 
 **`bd ready` calculates unblocked issues** by:
+
 1. Finding issues with `status = "open"`
 2. Filtering out issues with any `blocks` edge pointing to them (uncompleted)
 3. Returning issues with no blocking dependencies
@@ -247,6 +262,7 @@ bd show bd-abc --json              # Full issue details including dependency arr
 ### Multi-Level Hierarchies
 
 Issues support nested structures: epic → task → subtask
+
 - **Epics:** Parent issues with children
 - **Protos:** Templates with `template` label for reusable patterns
 - **Mols:** Persistent instances of protos
@@ -261,6 +277,7 @@ Issues support nested structures: epic → task → subtask
 ### Status Values
 
 **Core states:**
+
 - `open` — Available for work (includes both ready and blocked)
 - `in_progress` — Claimed by an agent
 - `closed` — Complete (with reason field explaining outcome)
@@ -268,6 +285,7 @@ Issues support nested structures: epic → task → subtask
 ### Atomic Operations
 
 **`bd update <id> --claim`** is the critical agent operation:
+
 - Atomically sets: `status = "in_progress"` + `assignee = ACTOR`
 - Prevents race conditions when multiple agents compete for same task
 - Uses database transactions to ensure one agent claims at a time
@@ -301,6 +319,7 @@ bd list --status in_progress       # Find in-progress work
 **Level:** First-class, with dedicated marketplace plugin + MCP server
 
 **Hooks registered by `bd setup claude`:**
+
 1. **SessionStart** → Injects `bd prime` output (1-2k tokens) at conversation begin
 2. **PreCompact** → Runs `bd prime` before context compaction (keeps state fresh)
 
@@ -309,6 +328,7 @@ bd list --status in_progress       # Find in-progress work
 **Purpose:** Generates ~1-2k tokens of fresh workflow summary
 
 **Content:**
+
 - Priority breakdown (how many issues at each priority)
 - Blocking/blocked issues (what's stuck, what needs resolution)
 - Ready work summary (top unblocked tasks)
@@ -319,6 +339,7 @@ bd list --status in_progress       # Find in-progress work
 ### Plugin Architecture
 
 **Claude marketplace plugin** (community-contributed):
+
 - Provides slash commands: `/beads:ready`, `/beads:create`, `/beads:update`
 - Wraps `bd` CLI commands for convenient access
 - Auto-formats results as markdown tables/lists
@@ -326,12 +347,14 @@ bd list --status in_progress       # Find in-progress work
 ### MCP Server (beads-mcp)
 
 **Installation:**
+
 ```bash
 pip install beads-mcp
 # Configure in Claude Desktop or .claude/settings.json
 ```
 
 **Benefits:**
+
 - Standardized tool definitions across agents (Claude, Copilot, etc.)
 - Per-request workspace routing (single server → multiple projects)
 - Automatic error formatting as JSON (parseable by agents)
@@ -362,10 +385,12 @@ pip install beads-mcp
 ### Blocking Semantics
 
 A task is **blocked** if:
+
 - There exists an incoming `blocks` edge
 - The source issue of that edge is not `status=closed`
 
 **Example:**
+
 ```
 Task B blocks Task A
 A.status = open, B.status = open → A is blocked (not ready)
@@ -381,6 +406,7 @@ A.status = open, B.status = closed → A is ready (not blocked)
 **Problem:** Long-running projects accumulate thousands of closed issues, bloating context window
 
 **Solution:** `bd compact` command
+
 - Summarizes closed task clusters into prose descriptions
 - Preserves final metadata (closure reasons, timestamps)
 - Reduces JSON size while maintaining historical knowledge
@@ -389,6 +415,7 @@ A.status = open, B.status = closed → A is ready (not blocked)
 ### Recovery After Compaction
 
 Beads includes **post-compaction recovery** mechanisms:
+
 - Audit trail preserved in Dolt history (`bd show --history`)
 - Compacted summary is searchable
 - Database remains queryable for data aggregation (PageRank, critical path analysis)
@@ -400,6 +427,7 @@ Beads includes **post-compaction recovery** mechanisms:
 ### Multi-Repo Support
 
 **Routes-based routing** (`routes.jsonl`):
+
 - Agents specify which repos they manage
 - Beads auto-routes CLI commands to correct repo
 - Enables single agent coordinating across monorepo
@@ -407,6 +435,7 @@ Beads includes **post-compaction recovery** mechanisms:
 ### Multi-Writer Coordination
 
 **Server Mode + Federation:**
+
 - Multiple agents can read/write simultaneously
 - Dolt handles cell-level conflict resolution
 - Atomic operations (`--claim`) prevent race conditions
@@ -417,6 +446,7 @@ Beads includes **post-compaction recovery** mechanisms:
 **Critical mandate for completing agent work:**
 
 When user says "land the plane," agent MUST:
+
 1. File remaining work as issues
 2. Run quality gates (tests, linting)
 3. Update/close all related issues
